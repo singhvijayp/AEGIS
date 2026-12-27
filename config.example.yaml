@@ -1,0 +1,20 @@
+# Copy this file to config.yaml and edit the copy.
+
+# detect_only: watch and report
+# dry_run:     also say what it would block
+# enforce:     really block (not built yet)
+mode: detect_only
+
+# Second safety switch: must also be true for "enforce".
+enforcement_enabled: false
+
+# How much to record: DEBUG, INFO, WARNING or ERROR
+log_level: INFO
+
+block_seconds: 600        # 10 minutes
+max_block_seconds: 86400  # 1 day
+
+# Addresses that must never be blocked. This computer is always included.
+allowlist: []
+# allowlist:
+#   - 192.168.56.1
