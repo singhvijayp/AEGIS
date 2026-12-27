@@ -1,0 +1,7 @@
+rules:
+  - id: ssh-brute-force
+    title: Repeated SSH login failures
+    event_type: ssh_auth_failure
+    threshold: 5        # this many failures...
+    window_seconds: 60  # ...within this many seconds
+    severity: high

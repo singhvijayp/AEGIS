@@ -12,6 +12,8 @@ from aegis.agent.heartbeat import beat_forever
 from aegis.agent.identity import IdentityError, load_or_create_agent_id
 from aegis.agent.journal import ReaderError, journal_lines
 from aegis.agent.reporter import Reporter
+from aegis.detection.engine import DetectionEngine
+from aegis.detection.rules import RulesError, load_rules
 from aegis.logs import setup_logging
 
 log = logging.getLogger("aegis.agent")
@@ -37,6 +39,8 @@ def connect(agent_id: str) -> Reporter | None:
 def main() -> int:
     setup_logging()
     try:
+        rules = load_rules(Path(os.environ.get("AEGIS_RULES", "rules.yaml")))
+        engine = DetectionEngine(rules)
         agent_id = load_or_create_agent_id(Path("agent_id"))
         log.info("watching SSH logins", extra={"details": {"agent_id": agent_id}})
         reporter = connect(agent_id)
@@ -45,7 +49,10 @@ def main() -> int:
                 print(event.model_dump_json(), flush=True)
                 if reporter:
                     reporter.add(event)
-    except (IdentityError, ReaderError, ValueError) as error:
+                for incident in engine.process(event):
+                    details = incident.model_dump(mode="json")
+                    log.warning("INCIDENT", extra={"details": details})
+    except (IdentityError, ReaderError, RulesError, ValueError) as error:
         log.error(str(error))
         return 1
     except KeyboardInterrupt:
