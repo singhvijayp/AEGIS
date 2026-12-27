@@ -1,9 +1,10 @@
-"""Run the agent: print SSH login events as they happen. It blocks nothing."""
+"""Run the agent: watch SSH logins and raise incidents. It blocks nothing."""
 
 import logging
 import os
 import sys
 import threading
+from dataclasses import asdict
 from pathlib import Path
 
 from aegis.agent.auth_log import parse_journal_entry
@@ -12,9 +13,11 @@ from aegis.agent.heartbeat import beat_forever
 from aegis.agent.identity import IdentityError, load_or_create_agent_id
 from aegis.agent.journal import ReaderError, journal_lines
 from aegis.agent.reporter import Reporter
+from aegis.config import ConfigError, load_settings
 from aegis.detection.engine import DetectionEngine
 from aegis.detection.rules import RulesError, load_rules
 from aegis.logs import setup_logging
+from aegis.response.engine import ResponseEngine
 
 log = logging.getLogger("aegis.agent")
 
@@ -39,6 +42,11 @@ def connect(agent_id: str) -> Reporter | None:
 def main() -> int:
     setup_logging()
     try:
+        config = Path(os.environ.get("AEGIS_CONFIG", "config.yaml"))
+        settings = load_settings(config if config.exists() else None)
+        setup_logging(settings.log_level)
+        responder = ResponseEngine(settings)
+        log.info("mode", extra={"details": {"mode": settings.mode}})
         rules = load_rules(Path(os.environ.get("AEGIS_RULES", "rules.yaml")))
         engine = DetectionEngine(rules)
         agent_id = load_or_create_agent_id(Path("agent_id"))
@@ -52,7 +60,15 @@ def main() -> int:
                 for incident in engine.process(event):
                     details = incident.model_dump(mode="json")
                     log.warning("INCIDENT", extra={"details": details})
-    except (IdentityError, ReaderError, RulesError, ValueError) as error:
+                    decision = responder.decide(incident)
+                    log.warning("DECISION", extra={"details": asdict(decision)})
+    except (
+        ConfigError,
+        IdentityError,
+        ReaderError,
+        RulesError,
+        ValueError,
+    ) as error:
         log.error(str(error))
         return 1
     except KeyboardInterrupt:
