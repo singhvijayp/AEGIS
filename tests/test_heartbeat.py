@@ -8,7 +8,8 @@ from typing import ClassVar
 
 import pytest
 
-from aegis.agent.heartbeat import HeartbeatError, check_server_url, send_heartbeat
+from aegis.agent.client import ServerError, check_server_url
+from aegis.agent.heartbeat import send_heartbeat
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -48,13 +49,13 @@ def test_sends_id_and_token(url: str) -> None:
 @pytest.mark.parametrize("status", [307, 401, 500])
 def test_refusal_and_redirect_are_errors(url: str, status: int) -> None:
     Handler.status = status
-    with pytest.raises(HeartbeatError):
+    with pytest.raises(ServerError):
         send_heartbeat(url, "vm-1", "abc")
     assert len(Handler.seen) == 1
 
 
 def test_error_text_hides_the_token(url: str) -> None:
-    with pytest.raises(HeartbeatError) as caught:
+    with pytest.raises(ServerError) as caught:
         send_heartbeat(url, "vm-1", "private\nvalue")
     assert "private" not in str(caught.value)
 
