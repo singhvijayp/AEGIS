@@ -27,3 +27,9 @@ One JSON object per line, in UTC. Set the detail with `log_level`.
 ```
 
 Then open http://127.0.0.1:8000/health
+
+## Heartbeat
+
+The server needs `AEGIS_SECRET` (32+ characters). Get an agent's token with
+`python -m aegis.server.tokens AGENT_ID`. The agent needs `AEGIS_SERVER` and
+`AEGIS_TOKEN`. Plain HTTP is accepted only for this same computer.
