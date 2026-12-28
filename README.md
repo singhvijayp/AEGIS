@@ -2,7 +2,8 @@
 
 An open-source, modular active cyber defense platform, starting with Linux.
 
-**Status:** project skeleton only. Early development: test only in a virtual machine.
+**Status:** watches SSH logins, detects password guessing, blocks with nftables
+and shows it on a dashboard. Early development: test only in a virtual machine.
 
 ## Check the setup (Windows, VS Code terminal, inside this folder)
 
@@ -42,3 +43,12 @@ CAP_NET_ADMIN permission. Blocks live in the `inet aegis` table and expire.
     sudo .venv/bin/python -m aegis.enforcement list
     sudo .venv/bin/python -m aegis.enforcement unblock IP
     sudo .venv/bin/python -m aegis.enforcement remove
+
+## Dashboard
+
+    cd dashboard
+    npm install
+    npm run build
+
+Start the server from the project folder, open http://127.0.0.1:8000 and sign
+in with `AEGIS_ADMIN_TOKEN`.

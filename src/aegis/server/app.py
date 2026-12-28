@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from aegis import __version__
@@ -134,5 +135,10 @@ def create_app(
     ) -> list[dict[str, str]]:
         require_admin(authorization)
         return store.agents()
+
+    # The built dashboard, if there is one. Mounted last so the API comes first.
+    dashboard = Path(os.environ.get("AEGIS_DASHBOARD", "dashboard/dist"))
+    if dashboard.is_dir():
+        app.mount("/", StaticFiles(directory=dashboard, html=True))
 
     return app

@@ -14,3 +14,6 @@ __pycache__/
 *.key
 config.yaml
 agent_id
+node_modules/
+dashboard/dist/
+*.token
