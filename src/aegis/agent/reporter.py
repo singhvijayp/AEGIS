@@ -1,4 +1,4 @@
-"""Queue events and deliver them to the server, retrying when it is away.
+"""Queue reports and deliver them to the server, retrying when it is away.
 
 The queue is in memory: events not yet delivered are lost if the agent stops.
 """
@@ -8,12 +8,17 @@ import queue
 import threading
 
 from aegis.agent.client import ServerError, post_json
+from aegis.detection.engine import Incident
 from aegis.events import SecurityEvent
+from aegis.records import ActionRecord
 
 log = logging.getLogger("aegis.agent")
 
 # The server will never accept these, so retrying would jam the queue.
 PERMANENT = (400, 413, 422)
+
+Report = SecurityEvent | Incident | ActionRecord
+PATHS = {SecurityEvent: "/events", Incident: "/incidents", ActionRecord: "/actions"}
 
 
 class Reporter:
@@ -22,14 +27,14 @@ class Reporter:
     def __init__(self, server: str, token: str, size: int = 1000) -> None:
         self._server = server
         self._token = token
-        self._queue: queue.Queue[SecurityEvent] = queue.Queue(size)
+        self._queue: queue.Queue[Report] = queue.Queue(size)
 
-    def add(self, event: SecurityEvent) -> bool:
-        """Queue an event. Return False if the queue is full."""
+    def add(self, report: Report) -> bool:
+        """Queue a report. Return False if the queue is full."""
         try:
-            self._queue.put_nowait(event)
+            self._queue.put_nowait(report)
         except queue.Full:
-            log.warning("queue full, event not sent")
+            log.warning("queue full, report not sent")
             return False
         return True
 
@@ -47,13 +52,12 @@ class Reporter:
         self._queue.join()
 
     def _deliver(
-        self, event: SecurityEvent, stop: threading.Event, retry_seconds: float
+        self, event: Report, stop: threading.Event, retry_seconds: float
     ) -> None:
         while not stop.is_set():
             try:
-                post_json(
-                    self._server, "/events", event.model_dump_json(), self._token
-                )
+                path = PATHS[type(event)]
+                post_json(self._server, path, event.model_dump_json(), self._token)
                 return
             except ServerError as error:
                 details = {"why": str(error)}

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, IPvAnyAddress
 
 from aegis.detection.rules import Rule
 from aegis.events import EventType, SecurityEvent, Severity
@@ -23,19 +23,19 @@ MAX_TRACKED = 10_000
 class Incident(BaseModel):
     """A pattern worth acting on."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     incident_id: UUID = Field(default_factory=uuid4)
     rule_id: str
     title: str
-    agent_id: str
+    agent_id: str = Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")
     source_ip: IPvAnyAddress
     severity: Severity
-    risk_score: int
-    first_seen: datetime
-    last_seen: datetime
-    usernames: list[str]
-    event_ids: list[UUID]
+    risk_score: int = Field(ge=0, le=100)
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+    usernames: list[str] = Field(max_length=1001)
+    event_ids: list[UUID] = Field(max_length=1001)
 
 
 @dataclass

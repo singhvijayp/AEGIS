@@ -32,8 +32,33 @@ def test_health(client: TestClient) -> None:
     assert response.json() == {"status": "ok", "version": "0.1.0"}
 
 
-def test_events_cannot_be_read(client: TestClient) -> None:
-    assert client.get("/events").status_code == 405
+@pytest.mark.parametrize("path", ["/events", "/incidents", "/actions", "/agents"])
+def test_only_admin_can_read(tmp_path: Path, path: str) -> None:
+    admin = "a" * 32
+    client = TestClient(create_app(SECRET, tmp_path / "test.db", admin))
+    good = {"Authorization": f"Bearer {admin}"}
+    assert client.get(path, headers=good).status_code == 200
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=auth()).status_code == 401
+
+
+def test_stored_records_can_be_read(tmp_path: Path) -> None:
+    admin = "a" * 32
+    client = TestClient(create_app(SECRET, tmp_path / "test.db", admin))
+    good = {"Authorization": f"Bearer {admin}"}
+    action = {
+        "agent_id": "vm-1",
+        "incident_id": EVENT["event_id"],
+        "outcome": "blocked",
+        "ip": "192.0.2.1",
+        "seconds": 600,
+    }
+    assert client.post("/actions", json=action, headers=auth()).status_code == 200
+    client.post("/events", json=EVENT, headers=auth())
+    client.post("/heartbeat", json={"agent_id": "vm-1"}, headers=auth())
+    assert client.get("/actions", headers=good).json()[0]["ip"] == "192.0.2.1"
+    assert client.get("/events", headers=good).json()[0]["agent_id"] == "vm-1"
+    assert client.get("/agents", headers=good).json()[0]["agent_id"] == "vm-1"
 
 
 def test_heartbeat(client: TestClient) -> None:

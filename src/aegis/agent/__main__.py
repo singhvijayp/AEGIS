@@ -19,6 +19,7 @@ from aegis.detection.rules import RulesError, load_rules
 from aegis.enforcement.audit import audit
 from aegis.enforcement.nftables import FirewallError, NftFirewall
 from aegis.logs import setup_logging
+from aegis.records import ActionRecord
 from aegis.response.engine import Action, Decision, ResponseEngine
 
 log = logging.getLogger("aegis.agent")
@@ -27,7 +28,7 @@ AUDIT_FILE = Path("audit.log")
 
 def enforce(
     decision: Decision, firewall: NftFirewall, responder: ResponseEngine
-) -> None:
+) -> str:
     """Carry out a block. A failure is recorded and never stops the agent."""
     details = asdict(decision)
     try:
@@ -44,6 +45,7 @@ def enforce(
         audit(AUDIT_FILE, outcome, **{k: v for k, v in details.items() if k != "action"})
     except OSError as error:
         log.error("cannot write audit file", extra={"details": {"why": str(error)}})
+    return outcome
 
 
 def connect(agent_id: str) -> Reporter | None:
@@ -91,8 +93,23 @@ def main() -> int:
                     log.warning("INCIDENT", extra={"details": details})
                     decision = responder.decide(incident)
                     log.warning("DECISION", extra={"details": asdict(decision)})
-                    if firewall and decision.action is Action.BLOCK:
-                        enforce(decision, firewall, responder)
+                    outcome = None
+                    if decision.action is Action.WOULD_BLOCK:
+                        outcome = "would_block"
+                    elif firewall and decision.action is Action.BLOCK:
+                        outcome = enforce(decision, firewall, responder)
+                    if reporter:
+                        reporter.add(incident)
+                        if outcome:
+                            reporter.add(
+                                ActionRecord(
+                                    agent_id=agent_id,
+                                    incident_id=incident.incident_id,
+                                    outcome=outcome,
+                                    ip=decision.ip,
+                                    seconds=decision.seconds,
+                                )
+                            )
     except (
         ConfigError,
         FirewallError,
