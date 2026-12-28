@@ -2,7 +2,7 @@
 
 An open-source, modular active cyber defense platform, starting with Linux.
 
-**Status:** project skeleton only. It does not monitor or block anything yet.
+**Status:** project skeleton only. Early development: test only in a virtual machine.
 
 ## Check the setup (Windows, VS Code terminal, inside this folder)
 
@@ -14,7 +14,7 @@ py -m venv .venv
 
 ## Settings
 
-See `config.example.yaml`. AEGIS starts in `detect_only` mode. Nothing blocks yet.
+See `config.example.yaml`. AEGIS starts in `detect_only` mode. Blocking needs `enforce` mode.
 
 ## Logs
 
@@ -33,3 +33,12 @@ Then open http://127.0.0.1:8000/health
 The server needs `AEGIS_SECRET` (32+ characters). Get an agent's token with
 `python -m aegis.server.tokens AGENT_ID`. The agent needs `AEGIS_SERVER` and
 `AEGIS_TOKEN`. Plain HTTP is accepted only for this same computer.
+
+## Blocking (Linux, test in a virtual machine)
+
+Set `mode: enforce` and `enforcement_enabled: true`. The agent needs the
+CAP_NET_ADMIN permission. Blocks live in the `inet aegis` table and expire.
+
+    sudo .venv/bin/python -m aegis.enforcement list
+    sudo .venv/bin/python -m aegis.enforcement unblock IP
+    sudo .venv/bin/python -m aegis.enforcement remove

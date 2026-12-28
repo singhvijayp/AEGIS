@@ -60,7 +60,8 @@ def test_no_repeat_until_block_expires() -> None:
     assert engine.decide(incident(after=601)).action is Action.WOULD_BLOCK
 
 
-def test_enforce_is_refused() -> None:
-    settings = Settings(mode="enforce", enforcement_enabled=True)
-    with pytest.raises(ValueError):
-        ResponseEngine(settings)
+def test_enforce_blocks_and_can_retry() -> None:
+    engine = ResponseEngine(Settings(mode="enforce", enforcement_enabled=True))
+    assert engine.decide(incident()).action is Action.BLOCK
+    engine.forget("192.0.2.1")
+    assert engine.decide(incident()).action is Action.BLOCK

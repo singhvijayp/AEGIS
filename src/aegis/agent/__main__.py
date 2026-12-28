@@ -1,4 +1,4 @@
-"""Run the agent: watch SSH logins and raise incidents. It blocks nothing."""
+"""Run the agent: watch SSH logins and raise incidents. It blocks only in enforce mode."""
 
 import logging
 import os
@@ -13,13 +13,37 @@ from aegis.agent.heartbeat import beat_forever
 from aegis.agent.identity import IdentityError, load_or_create_agent_id
 from aegis.agent.journal import ReaderError, journal_lines
 from aegis.agent.reporter import Reporter
-from aegis.config import ConfigError, load_settings
+from aegis.config import ConfigError, Mode, load_settings
 from aegis.detection.engine import DetectionEngine
 from aegis.detection.rules import RulesError, load_rules
+from aegis.enforcement.audit import audit
+from aegis.enforcement.nftables import FirewallError, NftFirewall
 from aegis.logs import setup_logging
-from aegis.response.engine import ResponseEngine
+from aegis.response.engine import Action, Decision, ResponseEngine
 
 log = logging.getLogger("aegis.agent")
+AUDIT_FILE = Path("audit.log")
+
+
+def enforce(
+    decision: Decision, firewall: NftFirewall, responder: ResponseEngine
+) -> None:
+    """Carry out a block. A failure is recorded and never stops the agent."""
+    details = asdict(decision)
+    try:
+        firewall.block(decision.ip, decision.seconds)
+    except (FirewallError, ValueError) as error:
+        responder.forget(decision.ip)
+        details["error"] = str(error)
+        outcome = "block_failed"
+        log.error("BLOCK FAILED", extra={"details": details})
+    else:
+        outcome = "blocked"
+        log.warning("BLOCKED (verified)", extra={"details": details})
+    try:
+        audit(AUDIT_FILE, outcome, **{k: v for k, v in details.items() if k != "action"})
+    except OSError as error:
+        log.error("cannot write audit file", extra={"details": {"why": str(error)}})
 
 
 def connect(agent_id: str) -> Reporter | None:
@@ -46,6 +70,11 @@ def main() -> int:
         settings = load_settings(config if config.exists() else None)
         setup_logging(settings.log_level)
         responder = ResponseEngine(settings)
+        firewall = None
+        if settings.mode is Mode.ENFORCE:
+            firewall = NftFirewall()
+            firewall.setup()
+            audit(AUDIT_FILE, "enforcement_started")
         log.info("mode", extra={"details": {"mode": settings.mode}})
         rules = load_rules(Path(os.environ.get("AEGIS_RULES", "rules.yaml")))
         engine = DetectionEngine(rules)
@@ -62,8 +91,12 @@ def main() -> int:
                     log.warning("INCIDENT", extra={"details": details})
                     decision = responder.decide(incident)
                     log.warning("DECISION", extra={"details": asdict(decision)})
+                    if firewall and decision.action is Action.BLOCK:
+                        enforce(decision, firewall, responder)
     except (
         ConfigError,
+        FirewallError,
+        OSError,
         IdentityError,
         ReaderError,
         RulesError,

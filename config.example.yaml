@@ -2,7 +2,7 @@
 
 # detect_only: watch and report
 # dry_run:     also say what it would block
-# enforce:     really block (not built yet)
+# enforce:     really block
 mode: detect_only
 
 # Second safety switch: must also be true for "enforce".

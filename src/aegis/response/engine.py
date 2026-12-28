@@ -1,4 +1,4 @@
-"""Turn an incident into a decision. Nothing here touches the firewall."""
+"""Turn an incident into a decision. Nothing here touches the firewall itself."""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -14,6 +14,7 @@ SERIOUS = (Severity.HIGH, Severity.CRITICAL)
 class Action(StrEnum):
     NONE = "none"
     WOULD_BLOCK = "would_block"
+    BLOCK = "block"
 
 
 @dataclass(frozen=True)
@@ -30,8 +31,6 @@ class ResponseEngine:
     """Apply the safety rules to each incident."""
 
     def __init__(self, settings: Settings) -> None:
-        if settings.mode is Mode.ENFORCE:
-            raise ValueError("real blocking is not built yet; use dry_run")
         self._settings = settings
         self._blocked_until: dict[str, datetime] = {}
 
@@ -58,4 +57,10 @@ class ResponseEngine:
             key: until for key, until in self._blocked_until.items() if until > now
         }
         self._blocked_until[ip] = now + timedelta(seconds=seconds)
-        return Decision(Action.WOULD_BLOCK, ip, incident.title, seconds)
+        enforce = self._settings.mode is Mode.ENFORCE
+        action = Action.BLOCK if enforce else Action.WOULD_BLOCK
+        return Decision(action, ip, incident.title, seconds)
+
+    def forget(self, ip: str) -> None:
+        """Call when a block failed, so that it is tried again."""
+        self._blocked_until.pop(ip, None)
